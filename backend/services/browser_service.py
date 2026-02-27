@@ -220,10 +220,10 @@ class BrowserService:
                     "enabled": True,
                     "s3Location": {"bucket": s3_bucket, "prefix": s3_prefix},
                 }
-            
+
             # Note: browserConfiguration is not yet supported in current boto3 version
             # HTTP/2 support will be enabled by default in AgentCore browsers
-            
+
             # Add Web Bot Auth
             if browser_signing_enabled:
                 browser_params["browserSigning"] = {"enabled": True}

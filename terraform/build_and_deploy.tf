@@ -10,14 +10,16 @@ resource "null_resource" "docker_build_push" {
   }
 
   provisioner "local-exec" {
+    interpreter = ["bash", "-c"]
     command = <<-EOT
-      # Login to ECR
+      set -e
+      echo "Logging in to ECR..."
       aws ecr get-login-password --region ${data.aws_region.current.name} | docker login --username AWS --password-stdin ${data.aws_caller_identity.current.account_id}.dkr.ecr.${data.aws_region.current.name}.amazonaws.com
-      
-      # Build and tag image
+
+      echo "Building Docker image..."
       docker build -t ${aws_ecr_repository.order_automation.repository_url}:latest ../
-      
-      # Push image
+
+      echo "Pushing Docker image..."
       docker push ${aws_ecr_repository.order_automation.repository_url}:latest
     EOT
     working_dir = path.module
@@ -34,37 +36,33 @@ resource "null_resource" "build_frontend" {
   }
 
   provisioner "local-exec" {
+    interpreter = ["bash", "-c"]
     command = <<-EOT
+      set -e
       echo "Building frontend in isolated terraform build directory..."
-      
-      # Create isolated build directory
+
       BUILD_DIR="../.terraform-build/frontend"
       rm -rf "$BUILD_DIR"
       mkdir -p "$BUILD_DIR"
-      
-      # Copy frontend source to isolated directory
+
       echo "Copying frontend source..."
       cp -r ../frontend/* "$BUILD_DIR/"
-      
+
       cd "$BUILD_DIR"
-      
-      # Clean any existing build artifacts
+
       rm -rf build node_modules/.cache
-      
-      # Install dependencies in isolated directory
+
       echo "Installing dependencies..."
       npm ci --production=false
-      
-      # Build the project with production settings
+
       echo "Building React app for production..."
       GENERATE_SOURCEMAP=false npm run build
-      
-      # Verify build output
+
       if [ ! -d "build" ]; then
         echo "ERROR: Build directory not created"
         exit 1
       fi
-      
+
       echo "Frontend build completed successfully"
       ls -la build/
     EOT
@@ -81,33 +79,31 @@ resource "null_resource" "upload_frontend" {
   }
 
   provisioner "local-exec" {
+    interpreter = ["bash", "-c"]
     command = <<-EOT
+      set -e
       echo "Uploading frontend to S3..."
-      
-      # Use isolated build directory
+
       BUILD_DIR="../.terraform-build/frontend/build"
-      
-      # Verify build directory exists
+
       if [ ! -d "$BUILD_DIR" ]; then
         echo "ERROR: Build directory not found at $BUILD_DIR"
         exit 1
       fi
-      
-      # Upload static assets with long cache
+
       aws s3 sync "$BUILD_DIR/" s3://${aws_s3_bucket.static_assets.bucket}/ \
         --delete \
         --cache-control "public, max-age=31536000" \
         --exclude "*.html" \
         --exclude "service-worker.js" \
         --exclude "manifest.json"
-      
-      # Upload HTML and service worker with no cache
+
       aws s3 sync "$BUILD_DIR/" s3://${aws_s3_bucket.static_assets.bucket}/ \
         --cache-control "public, max-age=0, must-revalidate" \
         --include "*.html" \
         --include "service-worker.js" \
         --include "manifest.json"
-      
+
       echo "Frontend upload completed"
     EOT
   }
@@ -123,22 +119,23 @@ resource "null_resource" "cloudfront_invalidation" {
   }
 
   provisioner "local-exec" {
+    interpreter = ["bash", "-c"]
     command = <<-EOT
+      set -e
       echo "Creating CloudFront invalidation..."
       INVALIDATION_ID=$(aws cloudfront create-invalidation \
         --distribution-id ${aws_cloudfront_distribution.main.id} \
         --paths "/*" \
         --query 'Invalidation.Id' \
         --output text)
-      
+
       echo "CloudFront invalidation created: $INVALIDATION_ID"
-      
-      # Wait for invalidation to complete (optional, but ensures cache is cleared)
+
       echo "Waiting for invalidation to complete..."
       aws cloudfront wait invalidation-completed \
         --distribution-id ${aws_cloudfront_distribution.main.id} \
         --id $INVALIDATION_ID
-      
+
       echo "CloudFront invalidation completed"
     EOT
   }
@@ -153,7 +150,9 @@ resource "null_resource" "ecs_service_update" {
   }
 
   provisioner "local-exec" {
+    interpreter = ["bash", "-c"]
     command = <<-EOT
+      set -e
       aws ecs update-service \
         --cluster ${aws_ecs_cluster.main.name} \
         --service ${aws_ecs_service.app.name} \

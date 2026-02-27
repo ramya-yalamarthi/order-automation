@@ -54,10 +54,16 @@ COPY --from=backend-builder /app/py-backend ./py-backend
 # Copy built frontend (not needed for backend-only container)
 # COPY --from=frontend-builder /app/build ./frontend/build
 
-# Set npm environment variables to use /tmp for cache
+# Set npm environment variables BEFORE installing global packages
 ENV NPM_CONFIG_CACHE=/tmp/.npm
 ENV NPM_CONFIG_PREFIX=/tmp/.npm-global
 ENV PATH=/tmp/.npm-global/bin:$PATH
+
+# Create the npm global directory, install Playwright MCP server, and fix permissions
+RUN mkdir -p /tmp/.npm-global /tmp/.npm && \
+    npm install -g @playwright/mcp@latest && \
+    ls -la /tmp/.npm-global/lib/node_modules/@playwright/mcp/package.json && \
+    chmod -R 777 /tmp/.npm /tmp/.npm-global /tmp/.cache
 
 # Create startup script
 RUN echo '#!/bin/bash' > /app/start.sh && \
@@ -65,6 +71,7 @@ RUN echo '#!/bin/bash' > /app/start.sh && \
     echo 'export NPM_CONFIG_CACHE=/tmp/.npm' >> /app/start.sh && \
     echo 'export NPM_CONFIG_PREFIX=/tmp/.npm-global' >> /app/start.sh && \
     echo 'export PATH=/tmp/.npm-global/bin:$PATH' >> /app/start.sh && \
+    echo 'mkdir -p /tmp/.npm-global /tmp/.npm' >> /app/start.sh && \
     echo 'echo "Starting Order Automation Backend..."' >> /app/start.sh && \
     echo 'echo "Node.js version: $(node --version)"' >> /app/start.sh && \
     echo 'echo "NPM version: $(npm --version)"' >> /app/start.sh && \

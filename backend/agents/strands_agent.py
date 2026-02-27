@@ -205,22 +205,42 @@ class StrandsAgent:
                     "mcp_setup",
                 )
 
+                # Use direct node path in container to avoid npx re-downloading
+                mcp_cli_path = "/tmp/.npm-global/lib/node_modules/@playwright/mcp/cli.js"
+                if os.path.exists(mcp_cli_path):
+                    mcp_command = "node"
+                    mcp_args = [
+                        mcp_cli_path,
+                        "--cdp-endpoint",
+                        cdp_url,
+                        *cdp_header_args,
+                        "--browser",
+                        "chrome",
+                        "--timeout-navigation",
+                        "30000",
+                        "--timeout-action",
+                        "10000",
+                    ]
+                else:
+                    mcp_command = "npx" if sys.platform != "win32" else "npx.cmd"
+                    mcp_args = [
+                        "@playwright/mcp@latest",
+                        "--cdp-endpoint",
+                        cdp_url,
+                        *cdp_header_args,
+                        "--browser",
+                        "chrome",
+                        "--timeout-navigation",
+                        "30000",
+                        "--timeout-action",
+                        "10000",
+                    ]
+
                 self.mcp_client = MCPClient(
                     lambda: stdio_client(
                         StdioServerParameters(
-                            command="npx",
-                            args=[
-                                "@playwright/mcp@latest",
-                                "--cdp-endpoint",
-                                cdp_url,
-                                *cdp_header_args,
-                                "--browser",
-                                "chrome",
-                                "--timeout-navigation",
-                                "30000",
-                                "--timeout-action",
-                                "10000",
-                            ],
+                            command=mcp_command,
+                            args=mcp_args,
                             env={
                                 **os.environ,
                                 "NODE_OPTIONS": "--max-old-space-size=2048",
@@ -694,8 +714,9 @@ STEP 5: Proceed to checkout
                 )
                 future = executor.submit(execute_automation)
                 try:
+                    processing_timeout = float(self.agent_config.processing_timeout) if hasattr(self.agent_config, 'processing_timeout') else 1800.0
                     response_text = await asyncio.wait_for(
-                        asyncio.wrap_future(future), timeout=300.0
+                        asyncio.wrap_future(future), timeout=processing_timeout
                     )
                 except asyncio.TimeoutError:
                     response_text = "FAILED: Order processing timed out"
